@@ -21,7 +21,7 @@ class AppSettings(private val settings: Settings) {
 
     fun resolvedBaseUrl(): String {
         val override = _baseUrlOverride.value?.trim()?.trimEnd('/')
-        if (!override.isNullOrEmpty()) return override
+        if (!override.isNullOrEmpty()) return AppConfig.normalizeBaseUrl(override)
         return AppConfig.flavorDefaultBaseUrl()
     }
 

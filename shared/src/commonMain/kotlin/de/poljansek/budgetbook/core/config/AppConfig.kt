@@ -7,8 +7,10 @@ object AppConfig {
 
     fun flavorDefaultBaseUrl(): String {
         if (isProd()) {
-            return BuildConfig.PROD_BASE_URL.trimEnd('/')
+            return resolvePlatformBaseUrl(BuildConfig.PROD_BASE_URL)
         }
         return "http://${loopbackHost()}:8080"
     }
+
+    fun normalizeBaseUrl(rawUrl: String): String = resolvePlatformBaseUrl(rawUrl)
 }

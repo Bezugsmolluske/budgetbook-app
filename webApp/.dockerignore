@@ -1,0 +1,7 @@
+*
+!Caddyfile
+!build/
+!build/dist/
+!build/dist/wasmJs/
+!build/dist/wasmJs/productionExecutable/
+!build/dist/wasmJs/productionExecutable/**
