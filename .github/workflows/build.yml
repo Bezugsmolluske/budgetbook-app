@@ -65,7 +65,7 @@ jobs:
       - name: Trigger Raspberry Pi deploy
         env:
           DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
-          DEPLOY_REPO: ${{ vars.DEPLOY_REPO || 'Bezugsmolluske/budgetbook-deploy' }}
+          DEPLOY_REPO: ${{ vars.DEPLOY_REPO || 'Bezugsmolluske/raspberry_pi_server' }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
