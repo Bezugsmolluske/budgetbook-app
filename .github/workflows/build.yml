@@ -41,6 +41,20 @@ jobs:
             --no-daemon
           test -f webApp/build/dist/wasmJs/productionExecutable/index.html
 
+      - name: Pre-compress static web assets
+        run: |
+          set -euo pipefail
+          DIST_DIR="webApp/build/dist/wasmJs/productionExecutable"
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          fi
+          find "$DIST_DIR" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.html' \) -print0 | \
+            while IFS= read -r -d '' file; do
+              gzip -kf -9 "$file"
+              zstd -q -k -f -15 "$file"
+            done
+          ls -lh "$DIST_DIR"
+
       - name: Log in to GHCR
         uses: docker/login-action@v4
         with:

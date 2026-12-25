@@ -5,12 +5,17 @@ import androidx.lifecycle.viewModelScope
 import de.poljansek.budgetbook.core.network.BudgetBookApi
 import de.poljansek.budgetbook.core.network.dto.SummaryBucketDto
 import de.poljansek.budgetbook.core.network.dto.TransactionSummaryDto
+import de.poljansek.budgetbook.core.ui.currentLocalDate
+import de.poljansek.budgetbook.core.ui.monthEnd
 import de.poljansek.budgetbook.core.ui.monthStart
 import de.poljansek.budgetbook.core.ui.yearChoices
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 data class YearlyOverviewUi(
     val year: Int,
@@ -31,29 +36,60 @@ data class MonthlyOverviewUi(
 
 data class OverviewUiState(
     val loading: Boolean = true,
-    val years: List<YearlyOverviewUi> = emptyList(),
+    val selectedYear: Int = currentLocalDate().year,
+    val availableYears: List<Int> = yearChoices(selectedYear),
+    val overview: YearlyOverviewUi? = null,
     val error: String? = null,
 )
+
+internal fun initialOverviewUiState(today: LocalDate = currentLocalDate()): OverviewUiState =
+    OverviewUiState(
+        selectedYear = today.year,
+        availableYears = yearChoices(today.year),
+    )
 
 class OverviewViewModel(
     private val api: BudgetBookApi,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(OverviewUiState())
+    private val _state = MutableStateFlow(initialOverviewUiState())
     val state: StateFlow<OverviewUiState> = _state.asStateFlow()
+    private var refreshJob: Job? = null
+    private var inFlightYear: Int? = null
 
     init {
         refresh()
     }
 
+    fun selectYear(year: Int) {
+        val current = _state.value
+        if (year == current.selectedYear && current.error == null && (current.overview != null || current.loading)) {
+            return
+        }
+        _state.value = current.copy(selectedYear = year, overview = null, error = null)
+        refresh()
+    }
+
     fun refresh() {
-        viewModelScope.launch {
+        val targetYear = _state.value.selectedYear
+        if (refreshJob?.isActive == true && inFlightYear == targetYear) return
+        refreshJob?.cancel()
+        inFlightYear = targetYear
+        refreshJob = viewModelScope.launch {
             _state.value = _state.value.copy(loading = true, error = null)
-            val years = yearChoices()
-            val from = monthStart(years.last(), 1)
-            val to = "${years.first()}-12-31"
-            runCatching { api.getSummary(from = from, to = to).toYearly() }
-                .onSuccess { _state.value = OverviewUiState(loading = false, years = it) }
-                .onFailure { _state.value = OverviewUiState(loading = false, error = it.message ?: "Fehler") }
+            val from = monthStart(targetYear, 1)
+            val to = monthEnd(targetYear, 12)
+            runCatching { api.getSummary(from = from, to = to).toYearly().firstOrNull { it.year == targetYear } }
+                .onSuccess { yearly ->
+                    if (_state.value.selectedYear == targetYear) {
+                        _state.value = _state.value.copy(loading = false, overview = yearly, error = null)
+                    }
+                }
+                .onFailure { failure ->
+                    if (failure is CancellationException) throw failure
+                    if (_state.value.selectedYear == targetYear) {
+                        _state.value = _state.value.copy(loading = false, error = failure.message ?: "Fehler")
+                    }
+                }
         }
     }
 }

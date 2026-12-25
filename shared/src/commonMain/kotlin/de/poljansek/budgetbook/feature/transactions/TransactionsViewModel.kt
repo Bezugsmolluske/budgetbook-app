@@ -5,13 +5,15 @@ import androidx.lifecycle.viewModelScope
 import de.poljansek.budgetbook.core.network.BudgetBookApi
 import de.poljansek.budgetbook.core.network.dto.CategoryDto
 import de.poljansek.budgetbook.core.network.dto.TransactionsDto
+import de.poljansek.budgetbook.core.ui.currentLocalDate
 import de.poljansek.budgetbook.core.ui.monthEnd
 import de.poljansek.budgetbook.core.ui.monthStart
-import de.poljansek.budgetbook.core.ui.yearChoices
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 
 enum class TransactionFilterMode { MonthYear, DateRange }
 
@@ -21,19 +23,27 @@ data class TransactionsUiState(
     val loading: Boolean = true,
     val data: TransactionsDto? = null,
     val categories: List<CategoryDto> = emptyList(),
-    val month: Int = 9,
-    val year: Int = yearChoices().first(),
+    val month: Int = currentLocalDate().month.number,
+    val year: Int = currentLocalDate().year,
     val categoryId: String? = null,
     val mode: TransactionFilterMode = TransactionFilterMode.MonthYear,
-    val startDate: String = "${yearChoices().first()}-01-01",
-    val endDate: String = "${yearChoices().first()}-12-31",
+    val startDate: String = "${currentLocalDate().year}-01-01",
+    val endDate: String = "${currentLocalDate().year}-12-31",
     val error: String? = null,
 )
+
+internal fun initialTransactionsUiState(today: LocalDate = currentLocalDate()): TransactionsUiState =
+    TransactionsUiState(
+        month = today.month.number,
+        year = today.year,
+        startDate = "${today.year}-01-01",
+        endDate = "${today.year}-12-31",
+    )
 
 class TransactionsViewModel(
     private val api: BudgetBookApi,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(TransactionsUiState())
+    private val _state = MutableStateFlow(initialTransactionsUiState())
     val state: StateFlow<TransactionsUiState> = _state.asStateFlow()
 
     init {

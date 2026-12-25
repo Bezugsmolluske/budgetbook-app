@@ -1,9 +1,16 @@
 package de.poljansek.budgetbook.core.ui
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
+
 val germanMonths: List<String> = listOf(
     "Januar", "Februar", "März", "April", "Mai", "Juni",
     "Juli", "August", "September", "Oktober", "November", "Dezember",
 )
+
+fun currentLocalDate(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
 fun monthLabel(month: Int): String = germanMonths.getOrElse(month - 1) { month.toString() }
 
@@ -13,7 +20,8 @@ fun formatIsoDate(iso: String): String {
     return "${parts[2]}.${parts[1]}.${parts[0]}"
 }
 
-fun yearChoices(currentYear: Int = 2026): List<Int> = (currentYear downTo 2018).toList()
+fun yearChoices(currentYear: Int = currentLocalDate().year): List<Int> =
+    (maxOf(currentYear, 2018) downTo 2018).toList()
 
 fun monthStart(year: Int, month: Int): String = "${year.toPadded(4)}-${month.toPadded(2)}-01"
 

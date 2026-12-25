@@ -37,6 +37,7 @@ import de.poljansek.budgetbook.core.money.formatMoney
 import de.poljansek.budgetbook.core.ui.ErrorState
 import de.poljansek.budgetbook.core.ui.LoadingState
 import de.poljansek.budgetbook.core.ui.RefreshOnEnter
+import de.poljansek.budgetbook.core.ui.SimpleDropdown
 import de.poljansek.budgetbook.core.ui.monthLabel
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -53,46 +54,46 @@ fun OverviewScreen(viewModel: OverviewViewModel = koinViewModel()) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Übersicht") }) },
     ) { padding ->
-        when {
-            state.loading -> LoadingState(Modifier.padding(padding))
-            state.error != null -> ErrorState(
-                message = state.error ?: "Fehler",
-                onRetry = viewModel::refresh,
-                modifier = Modifier.padding(padding),
-            )
-            else -> {
-                val scrollState = rememberScrollState()
-                Box(Modifier.padding(padding).fillMaxSize()) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scrollState)
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        if (state.years.isEmpty()) {
-                            Text("Keine Übersicht vorhanden.")
-                        } else {
-                            state.years.forEach { year ->
-                                YearlyTable(year)
-                            }
-                        }
-                    }
-                    VerticalScrollbar(
-                        adapter = rememberScrollbarAdapter(scrollState),
-                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                        style = ScrollbarStyle(
-                            minimalHeight = 24.dp,
-                            thickness = 8.dp,
-                            shape = RoundedCornerShape(4.dp),
-                            hoverDurationMillis = 300,
-                            unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                            hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                        ),
+        val scrollState = rememberScrollState()
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SimpleDropdown(
+                    label = "Jahr",
+                    options = state.availableYears,
+                    selected = state.selectedYear,
+                    onSelected = viewModel::selectYear,
+                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                )
+                val overview = state.overview
+                when {
+                    state.loading -> LoadingState(Modifier.fillMaxWidth().padding(vertical = 32.dp))
+                    state.error != null -> ErrorState(
+                        message = state.error ?: "Fehler",
+                        onRetry = viewModel::refresh,
                     )
+                    overview == null -> Text("Keine Übersicht für ${state.selectedYear} vorhanden.")
+                    else -> YearlyTable(overview)
                 }
             }
+            VerticalScrollbar(
+                adapter = rememberScrollbarAdapter(scrollState),
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                style = ScrollbarStyle(
+                    minimalHeight = 24.dp,
+                    thickness = 8.dp,
+                    shape = RoundedCornerShape(4.dp),
+                    hoverDurationMillis = 300,
+                    unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                    hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                ),
+            )
         }
     }
 }
