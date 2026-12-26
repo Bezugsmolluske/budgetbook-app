@@ -1,5 +1,10 @@
 package de.poljansek.budgetbook.core.files
 
+import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.dialogs.FileKitType
+import io.github.vinceglb.filekit.dialogs.openFilePicker
+import io.github.vinceglb.filekit.name
+import io.github.vinceglb.filekit.readBytes
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.ExperimentalWasmJsInterop
@@ -37,6 +42,7 @@ actual suspend fun saveBackupFile(bytes: ByteArray, suggestedName: String, exten
 }
 
 actual suspend fun pickBackupFile(extension: String): PickedFile? {
-    // FileKit dialogs are not available on Wasm; restore from Settings on desktop/mobile.
-    return null
+    val file = FileKit.openFilePicker(type = FileKitType.File(extensions = listOf(extension)))
+        ?: return null
+    return PickedFile(name = file.name, bytes = file.readBytes())
 }
