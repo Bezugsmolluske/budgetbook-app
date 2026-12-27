@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.poljansek.budgetbook.core.network.BudgetBookApi
 import de.poljansek.budgetbook.core.network.dto.CategoryDto
+import de.poljansek.budgetbook.core.network.dto.TransactionDto
 import de.poljansek.budgetbook.core.network.dto.TransactionsDto
 import de.poljansek.budgetbook.core.ui.currentLocalDate
 import de.poljansek.budgetbook.core.ui.monthEnd
@@ -87,7 +88,7 @@ class TransactionsViewModel(
                     monthStart(current.year, current.month) to monthEnd(current.year, current.month)
                 }
                 val data = api.getTransactions(from = from, to = to, categoryId = current.categoryId)
-                categories to data
+                categories to data.copy(items = data.items.sortedLatestFirst())
             }.onSuccess { (categories, data) ->
                 _state.value = _state.value.copy(loading = false, categories = categories, data = data)
             }.onFailure {
@@ -104,3 +105,10 @@ class TransactionsViewModel(
         }
     }
 }
+
+internal fun List<TransactionDto>.sortedLatestFirst(): List<TransactionDto> =
+    sortedWith(
+        compareByDescending<TransactionDto> { it.date }
+            .thenByDescending { it.createdAt.orEmpty() }
+            .thenByDescending { it.id.orEmpty() },
+    )
