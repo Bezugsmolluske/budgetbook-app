@@ -1,0 +1,68 @@
+name: Pull Request Checks
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify web build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Run shared JVM unit tests
+        run: |
+          ./gradlew :shared:jvmTest \
+            -Dorg.gradle.jvmargs=-Xmx2560m \
+            -Dkotlin.daemon.jvmargs=-Xmx1536m \
+            --no-daemon
+
+      - name: Build wasmJs production web distribution
+        run: |
+          ./gradlew :webApp:wasmJsBrowserDistribution \
+            -Pbudgetbook.flavor=prod \
+            -Pbudgetbook.prodBaseUrl=/api \
+            -Dorg.gradle.jvmargs=-Xmx2560m \
+            -Dkotlin.daemon.jvmargs=-Xmx1536m \
+            --no-daemon
+          test -f webApp/build/dist/wasmJs/productionExecutable/index.html
+
+      - name: Pre-compress static web assets
+        run: |
+          set -euo pipefail
+          DIST_DIR="webApp/build/dist/wasmJs/productionExecutable"
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          fi
+          find "$DIST_DIR" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.html' \) -print0 | \
+            while IFS= read -r -d '' file; do
+              gzip -kf -9 "$file"
+              zstd -q -k -f -15 "$file"
+            done
+          ls -lh "$DIST_DIR"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build linux/arm64 image
+        uses: docker/build-push-action@v7
+        with:
+          context: webApp
+          file: webApp/Dockerfile
+          platforms: linux/arm64
+          push: false
