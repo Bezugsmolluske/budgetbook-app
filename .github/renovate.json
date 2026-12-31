@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "enabledManagers": [
+    "gradle",
+    "gradle-wrapper",
+    "dockerfile",
+    "github-actions"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "* 6-9 * * 0"
+  ],
+  "updateNotScheduled": false,
+  "automergeSchedule": [
+    "* 6-9 * * 0"
+  ],
+  "platformAutomerge": false,
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Automerge patch updates after CI passes",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true,
+      "automergeType": "pr"
+    }
+  ],
+  "separateMinorPatch": true
+}
