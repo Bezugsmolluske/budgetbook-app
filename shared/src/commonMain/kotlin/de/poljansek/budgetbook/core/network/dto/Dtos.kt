@@ -53,12 +53,14 @@ data class CategoryDto(
     val type: BookType,
     val createdAt: String? = null,
     val lastEditedAt: String? = null,
+    val savings: Boolean? = null,
 )
 
 @Serializable
 data class CategoryDtoCreate(
     val name: String,
     val type: BookType,
+    val savings: Boolean = false,
 )
 
 @Serializable
@@ -67,6 +69,7 @@ data class SummaryBucketDto(
     val expenses: Long,
     val incomes: Long,
     val net: Long,
+    val savings: Long = 0,
 )
 
 @Serializable

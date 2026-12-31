@@ -89,6 +89,13 @@ fun CategoriesScreen(viewModel: CategoriesViewModel = koinViewModel()) {
                     Text(if (state.editingId == null) "Anlegen" else "Speichern")
                 }
             }
+            if (state.kind == CategoryKind.Expense) {
+                FilterChip(
+                    selected = state.draftSavings,
+                    onClick = { viewModel.updateSavings(!state.draftSavings) },
+                    label = { Text("Als Sparen zählen") },
+                )
+            }
             if (state.editingId != null) {
                 Button(onClick = viewModel::cancelEdit, modifier = Modifier.padding(bottom = 8.dp)) {
                     Text("Bearbeiten abbrechen")
@@ -110,7 +117,16 @@ fun CategoriesScreen(viewModel: CategoriesViewModel = koinViewModel()) {
                                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(category.name, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(category.name)
+                                    if (category.savings == true) {
+                                        Text(
+                                            "Sparen",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                                 IconButton(onClick = { viewModel.startEdit(category) }) {
                                     Icon(Icons.Filled.Edit, contentDescription = "Bearbeiten")
                                 }

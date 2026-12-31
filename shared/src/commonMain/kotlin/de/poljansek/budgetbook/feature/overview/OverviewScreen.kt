@@ -5,13 +5,14 @@ import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,25 +108,35 @@ private fun YearlyTable(year: YearlyOverviewUi) {
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            HeaderRow()
-            year.months.forEach { month ->
-                DataRow(
-                    label = monthLabel(month.month),
-                    incomes = month.incomes,
-                    expenses = month.expenses,
-                    sum = month.sum,
-                    currency = month.currency,
-                )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 540.dp
+                Column {
+                    if (!compact) HeaderRow()
+                    year.months.forEach { month ->
+                        DataRow(
+                            label = monthLabel(month.month),
+                            incomes = month.incomes,
+                            expenses = month.expenses,
+                            savings = month.savings,
+                            sum = month.sum,
+                            currency = month.currency,
+                            compact = compact,
+                        )
+                        if (compact) HorizontalDivider()
+                    }
+                    if (!compact) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    DataRow(
+                        label = "Gesamt",
+                        incomes = year.incomesSum,
+                        expenses = year.expensesSum,
+                        savings = year.savingsSum,
+                        sum = year.sum,
+                        currency = year.currency,
+                        compact = compact,
+                        emphasize = true,
+                    )
+                }
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            DataRow(
-                label = "Gesamt",
-                incomes = year.incomesSum,
-                expenses = year.expensesSum,
-                sum = year.sum,
-                currency = year.currency,
-                emphasize = true,
-            )
         }
     }
 }
@@ -139,27 +150,15 @@ private fun HeaderRow() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Monat", Modifier.weight(1f), color = headerColor, style = headerStyle)
-        Text(
-            "Einkommen",
-            Modifier.weight(1f),
-            color = headerColor,
-            style = headerStyle,
-            textAlign = TextAlign.End,
-        )
-        Text(
-            "Ausgaben",
-            Modifier.weight(1f),
-            color = headerColor,
-            style = headerStyle,
-            textAlign = TextAlign.End,
-        )
-        Text(
-            "Summe",
-            Modifier.weight(1f),
-            color = headerColor,
-            style = headerStyle,
-            textAlign = TextAlign.End,
-        )
+        amountLabels.forEach { label ->
+            Text(
+                label,
+                Modifier.weight(1f),
+                color = headerColor,
+                style = headerStyle,
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }
 
@@ -168,47 +167,69 @@ private fun DataRow(
     label: String,
     incomes: Long,
     expenses: Long,
+    savings: Long,
     sum: Long,
     currency: String,
+    compact: Boolean,
     emphasize: Boolean = false,
 ) {
     val colors = amountColors()
     val weight = if (emphasize) FontWeight.Bold else FontWeight.Normal
     val sumColor = if (sum >= 0) colors.income else colors.expense
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(
-                if (emphasize) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
-                RoundedCornerShape(8.dp),
-            )
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), fontWeight = weight)
-        Text(
-            formatMoney(incomes, currency),
-            Modifier.weight(1f),
-            color = colors.income,
-            fontWeight = weight,
-            textAlign = TextAlign.End,
+    val amounts = listOf(
+        incomes to colors.income,
+        expenses to colors.expense,
+        savings to MaterialTheme.colorScheme.primary,
+        sum to sumColor,
+    )
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .background(
+            if (emphasize) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+            RoundedCornerShape(8.dp),
         )
-        Text(
-            formatMoney(expenses, currency),
-            Modifier.weight(1f),
-            color = colors.expense,
-            fontWeight = weight,
-            textAlign = TextAlign.End,
-        )
-        Text(
-            formatMoney(sum, currency),
-            Modifier.weight(1f),
-            color = sumColor,
-            fontWeight = weight,
-            textAlign = TextAlign.End,
-        )
+        .padding(8.dp)
+
+    if (compact) {
+        Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, fontWeight = FontWeight.Bold)
+            amounts.indices.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { index ->
+                        val (amount, color) = amounts[index]
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                amountLabels[index],
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                            Text(
+                                formatMoney(amount, currency),
+                                color = color,
+                                fontWeight = weight,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), fontWeight = weight)
+            amounts.forEach { (amount, color) ->
+                Text(
+                    formatMoney(amount, currency),
+                    Modifier.weight(1f),
+                    color = color,
+                    fontWeight = weight,
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
     }
 }
+
+private val amountLabels = listOf("Einkommen", "Ausgaben", "Sparen", "Summe")
 
 private data class AmountColors(val income: Color, val expense: Color)
 

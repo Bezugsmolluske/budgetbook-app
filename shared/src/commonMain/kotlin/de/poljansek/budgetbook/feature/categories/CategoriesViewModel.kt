@@ -24,6 +24,7 @@ data class CategoriesUiState(
     val categories: List<CategoryDto> = emptyList(),
     val kind: CategoryKind = CategoryKind.Expense,
     val draftName: String = "",
+    val draftSavings: Boolean = false,
     val editingId: String? = null,
     val editingVersion: Long? = null,
     val error: String? = null,
@@ -41,24 +42,35 @@ class CategoriesViewModel(
     }
 
     fun setKind(kind: CategoryKind) {
-        _state.value = _state.value.copy(kind = kind, draftName = "", editingId = null)
+        cancelEdit()
+        _state.value = _state.value.copy(kind = kind)
     }
 
     fun updateDraft(value: String) {
         _state.value = _state.value.copy(draftName = value)
     }
 
+    fun updateSavings(value: Boolean) {
+        _state.value = _state.value.copy(draftSavings = value)
+    }
+
     fun startEdit(category: CategoryDto) {
         _state.value = _state.value.copy(
             kind = if (category.type == BookType.EXPENSE) CategoryKind.Expense else CategoryKind.Income,
             draftName = category.name,
+            draftSavings = category.savings == true,
             editingId = category.id,
             editingVersion = category.version,
         )
     }
 
     fun cancelEdit() {
-        _state.value = _state.value.copy(draftName = "", editingId = null, editingVersion = null)
+        _state.value = _state.value.copy(
+            draftName = "",
+            draftSavings = false,
+            editingId = null,
+            editingVersion = null,
+        )
     }
 
     fun refresh() {
@@ -82,11 +94,12 @@ class CategoriesViewModel(
             return
         }
         val type = current.kind.toBookType()
+        val savings = type == BookType.EXPENSE && current.draftSavings
         viewModelScope.launch {
             _state.value = current.copy(error = null, conflict = false)
             runCatching {
                 if (current.editingId == null) {
-                    api.createCategory(CategoryDtoCreate(name, type))
+                    api.createCategory(CategoryDtoCreate(name, type, savings))
                 } else {
                     api.updateCategory(
                         current.editingId,
@@ -95,11 +108,12 @@ class CategoriesViewModel(
                             version = current.editingVersion,
                             name = name,
                             type = type,
+                            savings = savings,
                         ),
                     )
                 }
             }.onSuccess {
-                _state.value = _state.value.copy(draftName = "", editingId = null, editingVersion = null)
+                cancelEdit()
                 refresh()
             }.onFailure { error ->
                 _state.value = _state.value.copy(

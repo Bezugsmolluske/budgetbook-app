@@ -20,6 +20,7 @@ import kotlinx.datetime.LocalDate
 data class YearlyOverviewUi(
     val year: Int,
     val expensesSum: Long,
+    val savingsSum: Long,
     val incomesSum: Long,
     val sum: Long,
     val currency: String,
@@ -29,6 +30,7 @@ data class YearlyOverviewUi(
 data class MonthlyOverviewUi(
     val month: Int,
     val expenses: Long,
+    val savings: Long,
     val incomes: Long,
     val sum: Long,
     val currency: String,
@@ -99,7 +101,8 @@ internal fun TransactionSummaryDto.toYearly(): List<YearlyOverviewUi> =
         .map { (year, monthBuckets) ->
             YearlyOverviewUi(
                 year = year,
-                expensesSum = monthBuckets.sumOf { it.expenses },
+                expensesSum = monthBuckets.sumOf { it.expenses - it.savings },
+                savingsSum = monthBuckets.sumOf { it.savings },
                 incomesSum = monthBuckets.sumOf { it.incomes },
                 sum = monthBuckets.sumOf { it.net },
                 currency = currency,
@@ -110,7 +113,8 @@ internal fun TransactionSummaryDto.toYearly(): List<YearlyOverviewUi> =
 
 private fun SummaryBucketDto.toMonth(currency: String) = MonthlyOverviewUi(
     month = period.takeLast(2).toInt(),
-    expenses = expenses,
+    expenses = expenses - savings,
+    savings = savings,
     incomes = incomes,
     sum = net,
     currency = currency,

@@ -72,6 +72,7 @@ class OverviewViewModelTest {
                             expenses = 1000,
                             incomes = 2500,
                             net = 1500,
+                            savings = 400,
                         ),
                     ),
                 )
@@ -94,8 +95,13 @@ class OverviewViewModelTest {
 
         assertEquals(2024, viewModel.state.value.selectedYear)
         assertEquals<Pair<String?, String?>>("2024-01-01" to "2024-12-31", requestedRanges.last())
-        assertNotNull(viewModel.state.value.overview)
-        assertEquals(2024, viewModel.state.value.overview?.year)
+        val overview = assertNotNull(viewModel.state.value.overview)
+        assertEquals(2024, overview.year)
+        assertEquals(600L, overview.expensesSum)
+        assertEquals(400L, overview.savingsSum)
+        assertEquals(1500L, overview.sum)
+        assertEquals(600L, overview.months.single().expenses)
+        assertEquals(400L, overview.months.single().savings)
     }
 }
 

@@ -534,6 +534,9 @@ components:
           type: string
         type:
           $ref: '#/components/schemas/BookType'
+        savings:
+          type: boolean
+          description: Identifies an expense category as savings. Omit on update to keep its current value.
         createdAt:
           type: string
           format: date-time
@@ -549,6 +552,10 @@ components:
           type: string
         type:
           $ref: '#/components/schemas/BookType'
+        savings:
+          type: boolean
+          default: false
+          description: Identifies an expense category as savings.
 
     TransactionSummaryDto:
       type: object
@@ -594,6 +601,11 @@ components:
         expenses:
           type: integer
           format: int64
+        savings:
+          type: integer
+          format: int64
+          default: 0
+          description: Savings in cents, already included in expenses.
         incomes:
           type: integer
           format: int64
