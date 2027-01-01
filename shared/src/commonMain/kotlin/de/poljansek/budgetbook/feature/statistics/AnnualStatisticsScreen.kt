@@ -7,8 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
@@ -70,7 +67,7 @@ internal fun AnnualStatisticsScreen(viewModel: AnnualStatisticsViewModel = koinV
         error != null -> ErrorState(error, onRetry = viewModel::refresh)
         summary != null && comparison != null -> Column(Modifier.fillMaxSize()) {
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            AnnualStatisticsContent(summary, comparison, state.chartYears, viewModel)
+            AnnualStatisticsContent(summary, comparison, state.chartYears(summary.currentYear), viewModel)
         }
     }
 }
@@ -84,18 +81,21 @@ private enum class AnnualMetric(val label: String) {
 private fun AnnualStatisticsContent(
     summary: AnnualSummaryDto,
     comparison: YearComparison,
-    chartYears: Set<Int>,
+    chartYears: IntRange,
     viewModel: AnnualStatisticsViewModel,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val metric = AnnualMetric.entries[selectedTab]
     val chartTotals = summary.years.filter { it.year in chartYears }
+    val chartLoaded = chartTotals.size == chartYears.count()
     val comparisonYears = (summary.currentYear downTo summary.firstYear).toList()
     val comparisonLoaded = summary.years.any { it.year == comparison.base } &&
         summary.years.any { it.year == comparison.target }
-    val detailTotals = summary.years.filter { it.year in chartYears || it.year == comparison.base || it.year == comparison.target }
+    val comparisonTotals = summary.years.filter {
+        it.year in chartYears || it.year == comparison.base || it.year == comparison.target
+    }
     val changes = remember(summary, comparison, chartYears) {
-        if (comparisonLoaded) summary.copy(years = detailTotals).categoryChanges(comparison) else emptyList()
+        if (comparisonLoaded) summary.copy(years = comparisonTotals).categoryChanges(comparison) else emptyList()
     }
     var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     val category = changes.find { it.id == selectedCategoryId }
@@ -119,26 +119,34 @@ private fun AnnualStatisticsContent(
             ) {
                 item {
                     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        YearSelection(summary, chartYears, viewModel::addYear, viewModel::removeYear)
+                        SimpleDropdown(
+                            label = "Startjahr",
+                            options = comparisonYears,
+                            selected = chartYears.first,
+                            onSelected = viewModel::selectStartYear,
+                            modifier = Modifier.width(180.dp),
+                        )
                         Text(
-                            "* $currentYear bis ${formatIsoDate(summary.asOf)}",
+                            "* Laufendes Jahr bis ${formatIsoDate(summary.asOf)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        val amounts = chartTotals.map {
-                            when (metric) {
-                                AnnualMetric.Expenses -> it.expenses
-                                AnnualMetric.Incomes -> it.incomes
-                                AnnualMetric.Savings -> it.savings
+                        if (chartLoaded) {
+                            val amounts = chartTotals.map {
+                                when (metric) {
+                                    AnnualMetric.Expenses -> it.expenses
+                                    AnnualMetric.Incomes -> it.incomes
+                                    AnnualMetric.Savings -> it.savings
+                                }
                             }
+                            TrendCard(
+                                title = if (metric == AnnualMetric.Expenses) "Ausgaben ohne Sparen" else metric.label,
+                                summary = summary,
+                                years = chartTotals.map { it.year },
+                                amounts = amounts,
+                                yearLabel = yearLabel,
+                            )
                         }
-                        TrendCard(
-                            title = if (metric == AnnualMetric.Expenses) "Ausgaben ohne Sparen" else metric.label,
-                            summary = summary,
-                            years = chartTotals.map { it.year },
-                            amounts = amounts,
-                            yearLabel = yearLabel,
-                        )
                     }
                 }
                 if (metric == AnnualMetric.Expenses) {
@@ -185,59 +193,24 @@ private fun AnnualStatisticsContent(
         }
     }
 
-    if (metric == AnnualMetric.Expenses && category != null) {
+    if (metric == AnnualMetric.Expenses && chartLoaded && category != null) {
         AlertDialog(
             onDismissRequest = { selectedCategoryId = null },
             title = { Text(category.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AnnualChart(
-                        years = detailTotals.map { it.year },
-                        amounts = detailTotals.map { year -> year.categories.find { it.id == category.id }?.amount ?: 0L },
+                        years = chartTotals.map { it.year },
+                        amounts = chartTotals.map { year -> year.categories.find { it.id == category.id }?.amount ?: 0L },
                         currency = summary.currency,
                         currentYear = currentYear,
                         yearLabel = yearLabel,
                         bars = true,
                     )
-                    Text("* $currentYear bis ${formatIsoDate(summary.asOf)}", style = MaterialTheme.typography.bodySmall)
+                    Text("* Laufendes Jahr bis ${formatIsoDate(summary.asOf)}", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(onClick = { selectedCategoryId = null }) { Text("Schließen") } },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun YearSelection(
-    summary: AnnualSummaryDto,
-    chartYears: Set<Int>,
-    addYear: (Int) -> Unit,
-    removeYear: (Int) -> Unit,
-) {
-    val years = chartYears.sorted()
-    val available = (summary.currentYear downTo summary.firstYear).filterNot(years::contains)
-    val additional = years.filter { it < summary.currentYear - 2 }
-    Text("Diagrammjahre · ${years.joinToString(", ")}", style = MaterialTheme.typography.titleSmall)
-    if (additional.isNotEmpty()) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            additional.forEach { year ->
-                InputChip(
-                    selected = true,
-                    onClick = { removeYear(year) },
-                    label = { Text("$year entfernen") },
-                )
-            }
-        }
-    }
-    if (available.isNotEmpty()) {
-        SimpleDropdown<Int?>(
-            label = "Jahr hinzufügen",
-            options = available,
-            selected = null,
-            onSelected = { if (it != null) addYear(it) },
-            modifier = Modifier.fillMaxWidth(),
-            display = { it?.toString().orEmpty() },
         )
     }
 }

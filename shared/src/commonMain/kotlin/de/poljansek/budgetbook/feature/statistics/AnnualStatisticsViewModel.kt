@@ -28,19 +28,19 @@ internal fun AnnualSummaryDto.categoryChanges(comparison: YearComparison): List<
 internal data class AnnualStatisticsState(
     val summary: AnnualSummaryDto? = null,
     val comparison: YearComparison? = null,
-    val chartYears: Set<Int> = emptySet(),
+    val selectedStartYear: Int? = null,
     val loading: Boolean = true,
     val error: String? = null,
-)
+) {
+    fun chartYears(currentYear: Int): IntRange = (selectedStartYear ?: currentYear - 2)..currentYear
+}
 
 class AnnualStatisticsViewModel(private val api: BudgetBookApi) : ViewModel() {
     private val _state = MutableStateFlow(AnnualStatisticsState())
     internal val state = _state.asStateFlow()
     private var loadJob: Job? = null
 
-    fun addYear(year: Int) = updateSelection(_state.value.copy(chartYears = _state.value.chartYears + year))
-
-    fun removeYear(year: Int) = updateSelection(_state.value.copy(chartYears = _state.value.chartYears - year))
+    fun selectStartYear(year: Int) = updateSelection(_state.value.copy(selectedStartYear = year))
 
     fun selectBase(year: Int) {
         val current = _state.value
@@ -68,15 +68,17 @@ class AnnualStatisticsViewModel(private val api: BudgetBookApi) : ViewModel() {
             _state.value = selection.copy(loading = true, error = null)
             try {
                 val response = api.getAnnualSummary(years)
-                val defaultYears = (response.currentYear - 2..response.currentYear).toSet()
-                val extraYears = selection.chartYears.filter { it < (selection.summary?.currentYear ?: response.currentYear) - 2 }
-                val chartYears = defaultYears + extraYears
                 val comparison = selection.comparison
                     ?: YearComparison(response.currentYear - 2, response.currentYear - 1)
-                val requiredYears = chartYears + comparison.base + comparison.target
+                val resolvedSelection = selection.copy(
+                    summary = response,
+                    comparison = comparison,
+                    selectedStartYear = selection.selectedStartYear?.coerceIn(response.firstYear, response.currentYear),
+                )
+                val requiredYears = resolvedSelection.requestedYears()
                 val summary = if (response.years.map { it.year }.containsAll(requiredYears)) response
                 else api.getAnnualSummary(requiredYears)
-                _state.value = AnnualStatisticsState(summary, comparison, chartYears, loading = false)
+                _state.value = resolvedSelection.copy(summary = summary, loading = false, error = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -91,5 +93,8 @@ class AnnualStatisticsViewModel(private val api: BudgetBookApi) : ViewModel() {
     }
 }
 
-private fun AnnualStatisticsState.requestedYears(): Set<Int> =
-    comparison?.let { chartYears + it.base + it.target } ?: chartYears
+private fun AnnualStatisticsState.requestedYears(): Set<Int> {
+    val currentYear = summary?.currentYear ?: return emptySet()
+    val years = chartYears(currentYear).toSet()
+    return comparison?.let { years + it.base + it.target } ?: years
+}

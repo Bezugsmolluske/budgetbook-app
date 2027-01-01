@@ -107,12 +107,18 @@ class KtorBudgetBookApiTest {
             assertEquals(listOf(null, "2019,2025,2026,2027", "2019,2021,2025,2026,2027"), requests)
             assertEquals(2019, model.state.value.comparison?.base)
             assertEquals(2021, model.state.value.comparison?.target)
-            assertEquals(setOf(2025, 2026, 2027), model.state.value.chartYears)
+            assertEquals(2025..2027, model.state.value.chartYears(2027))
 
-            model.addYear(2019)
-            model.removeYear(2019)
+            model.selectStartYear(2022)
+            runCurrent()
+            model.state.first { !it.loading }
+            assertEquals("2019,2021,2022,2023,2024,2025,2026,2027", requests.last())
+            assertEquals(2022..2027, model.state.value.chartYears(2027))
+
+            model.selectStartYear(2026)
             assertEquals(2019, model.state.value.comparison?.base)
-            assertEquals(setOf(2025, 2026, 2027), model.state.value.chartYears)
+            assertEquals(2021, model.state.value.comparison?.target)
+            assertEquals(2026..2027, model.state.value.chartYears(2027))
         } finally {
             Dispatchers.resetMain()
         }
