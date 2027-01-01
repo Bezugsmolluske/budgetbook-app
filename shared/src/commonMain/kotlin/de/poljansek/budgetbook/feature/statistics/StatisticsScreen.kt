@@ -25,10 +25,15 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -59,7 +64,21 @@ private val PlotHeight = 200.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatisticsScreen(viewModel: StatisticsViewModel = koinViewModel()) {
+fun StatisticsScreen() {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    Scaffold(topBar = { TopAppBar(title = { Text("Statistik") }) }) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            SecondaryTabRow(selectedTabIndex = selectedTab) {
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Jahresvergleich") })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Monate") })
+            }
+            if (selectedTab == 0) AnnualStatisticsScreen() else MonthlyStatisticsScreen()
+        }
+    }
+}
+
+@Composable
+private fun MonthlyStatisticsScreen(viewModel: StatisticsViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     RefreshOnEnter(viewModel::refresh)
     val kindCategories = state.categories.filter { it.type == state.kind }
@@ -67,92 +86,90 @@ fun StatisticsScreen(viewModel: StatisticsViewModel = koinViewModel()) {
         ?: kindCategories.firstOrNull()?.name.orEmpty()
     val amountColor = amountColor(state.kind)
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Statistik") }) }) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().padding(16.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = state.kind == BookType.EXPENSE,
-                    onClick = { viewModel.setKind(BookType.EXPENSE) },
-                    label = { Text("Ausgaben") },
-                    colors = typeChipColors(ExpenseSelected),
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = state.kind == BookType.EXPENSE,
+                onClick = { viewModel.setKind(BookType.EXPENSE) },
+                label = { Text("Ausgaben") },
+                colors = typeChipColors(ExpenseSelected),
+            )
+            FilterChip(
+                selected = state.kind == BookType.INCOME,
+                onClick = { viewModel.setKind(BookType.INCOME) },
+                label = { Text("Einkommen") },
+                colors = typeChipColors(IncomeSelected),
+            )
+            if (kindCategories.isNotEmpty()) {
+                SimpleDropdown(
+                    label = "Kategorie",
+                    options = kindCategories.map { it.name },
+                    selected = selectedName,
+                    onSelected = viewModel::setCategoryName,
+                    modifier = Modifier.width(240.dp),
                 )
-                FilterChip(
-                    selected = state.kind == BookType.INCOME,
-                    onClick = { viewModel.setKind(BookType.INCOME) },
-                    label = { Text("Einkommen") },
-                    colors = typeChipColors(IncomeSelected),
-                )
-                if (kindCategories.isNotEmpty()) {
-                    SimpleDropdown(
-                        label = "Kategorie",
-                        options = kindCategories.map { it.name },
-                        selected = selectedName,
-                        onSelected = viewModel::setCategoryName,
-                        modifier = Modifier.width(240.dp),
-                    )
-                }
             }
-            when {
-                state.loading -> LoadingState()
-                state.error != null -> ErrorState(state.error ?: "Fehler", onRetry = viewModel::refresh)
-                else -> {
-                    val statistic = state.statistic
-                    if (statistic == null) {
-                        Text("Keine Daten", modifier = Modifier.padding(top = 16.dp))
-                    } else {
-                        val total = if (state.kind == BookType.EXPENSE) statistic.expensesTotal else statistic.incomesTotal
-                        val buckets = statistic.buckets
-                        Text(
-                            "Durchschnitt ${formatMoney(statistic.mean, statistic.currency)}",
-                            color = amountColor,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(top = 8.dp),
+        }
+        when {
+            state.loading -> LoadingState()
+            state.error != null -> ErrorState(state.error ?: "Fehler", onRetry = viewModel::refresh)
+            else -> {
+                val statistic = state.statistic
+                if (statistic == null) {
+                    Text("Keine Daten", modifier = Modifier.padding(top = 16.dp))
+                } else {
+                    val total = if (state.kind == BookType.EXPENSE) statistic.expensesTotal else statistic.incomesTotal
+                    val buckets = statistic.buckets
+                    Text(
+                        "Durchschnitt ${formatMoney(statistic.mean, statistic.currency)}",
+                        color = amountColor,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        "Gesamt ${formatMoney(total, statistic.currency)} · ${buckets.size} Monate",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                    if (buckets.isNotEmpty()) {
+                        MonthlyBarChart(
+                            buckets = buckets,
+                            kind = state.kind,
+                            currency = statistic.currency,
+                            barColor = amountColor,
                         )
-                        Text(
-                            "Gesamt ${formatMoney(total, statistic.currency)} · ${buckets.size} Monate",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 16.dp),
-                        )
-                        if (buckets.isNotEmpty()) {
-                            MonthlyBarChart(
-                                buckets = buckets,
-                                kind = state.kind,
-                                currency = statistic.currency,
-                                barColor = amountColor,
-                            )
-                        }
-                        val listState = rememberLazyListState()
-                        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
-                            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                                items(buckets, key = { it.period }) { month ->
-                                    val amount = if (state.kind == BookType.EXPENSE) month.expenses else month.incomes
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(formatYearMonth(month.period), modifier = Modifier.weight(1f))
-                                        Text(formatMoney(amount, statistic.currency), color = amountColor)
-                                    }
-                                    HorizontalDivider()
+                    }
+                    val listState = rememberLazyListState()
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                            items(buckets, key = { it.period }) { month ->
+                                val amount = if (state.kind == BookType.EXPENSE) month.expenses else month.incomes
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(formatYearMonth(month.period), modifier = Modifier.weight(1f))
+                                    Text(formatMoney(amount, statistic.currency), color = amountColor)
                                 }
+                                HorizontalDivider()
                             }
-                            VerticalScrollbar(
-                                adapter = rememberScrollbarAdapter(listState),
-                                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-                                style = ScrollbarStyle(
-                                    minimalHeight = 24.dp,
-                                    thickness = 8.dp,
-                                    shape = RoundedCornerShape(4.dp),
-                                    hoverDurationMillis = 300,
-                                    unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                                    hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                ),
-                            )
                         }
+                        VerticalScrollbar(
+                            adapter = rememberScrollbarAdapter(listState),
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                            style = ScrollbarStyle(
+                                minimalHeight = 24.dp,
+                                thickness = 8.dp,
+                                shape = RoundedCornerShape(4.dp),
+                                hoverDurationMillis = 300,
+                                unhoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                hoverColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                            ),
+                        )
                     }
                 }
             }

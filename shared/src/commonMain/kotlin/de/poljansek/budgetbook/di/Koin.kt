@@ -9,6 +9,7 @@ import de.poljansek.budgetbook.feature.categories.CategoriesViewModel
 import de.poljansek.budgetbook.feature.importing.ImportViewModel
 import de.poljansek.budgetbook.feature.overview.OverviewViewModel
 import de.poljansek.budgetbook.feature.settings.SettingsViewModel
+import de.poljansek.budgetbook.feature.statistics.AnnualStatisticsViewModel
 import de.poljansek.budgetbook.feature.statistics.StatisticsViewModel
 import de.poljansek.budgetbook.feature.transactions.TransactionEditorViewModel
 import de.poljansek.budgetbook.feature.transactions.TransactionsViewModel
@@ -45,6 +46,7 @@ val appModule = module {
     viewModelOf(::OverviewViewModel)
     viewModelOf(::CategoriesViewModel)
     viewModelOf(::StatisticsViewModel)
+    viewModelOf(::AnnualStatisticsViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::TransactionsViewModel)
     viewModelOf(::ImportViewModel)

@@ -47,6 +47,27 @@ class KtorBudgetBookApiTest {
     }
 
     @Test
+    fun annualSummaryRequestsSelectedYearsAndParsesForecast() = runTest {
+        val engine = MockEngine { request ->
+            assertEquals("/transactions/summary/annual", request.url.encodedPath)
+            assertEquals("2023,2025,2026,2027", request.url.parameters["years"])
+            respond(
+                content = """{
+                    "asOf":"2027-04-04","firstYear":2023,"currency":"EUR",
+                    "years":[{"year":2027,"expenses":1200,"incomes":3400,"savings":500,"categories":[]}],
+                    "forecast":{"completedMonths":3,"amount":4000}
+                }""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+
+        val result = api(engine).getAnnualSummary(setOf(2027, 2023, 2025, 2026))
+        assertEquals(2027, result.currentYear)
+        assertEquals(4000L, result.forecast?.amount)
+        assertEquals(500L, result.years.single().savings)
+    }
+
+    @Test
     fun createTransactionSendsCents() = runTest {
         val engine = MockEngine {
             respond(

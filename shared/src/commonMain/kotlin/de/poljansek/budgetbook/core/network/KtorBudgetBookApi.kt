@@ -1,5 +1,6 @@
 package de.poljansek.budgetbook.core.network
 
+import de.poljansek.budgetbook.core.network.dto.AnnualSummaryDto
 import de.poljansek.budgetbook.core.network.dto.BackupRestoreDto
 import de.poljansek.budgetbook.core.network.dto.BookType
 import de.poljansek.budgetbook.core.network.dto.CategoryDto
@@ -51,6 +52,11 @@ class KtorBudgetBookApi(
         }
         return response.bodyOrThrow()
     }
+
+    override suspend fun getAnnualSummary(years: Set<Int>): AnnualSummaryDto =
+        client.get("${base()}/transactions/summary/annual") {
+            if (years.isNotEmpty()) parameter("years", years.sorted().joinToString(","))
+        }.bodyOrThrow()
 
     override suspend fun getTransactions(
         from: String?,

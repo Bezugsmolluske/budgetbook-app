@@ -110,6 +110,33 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /transactions/summary/annual:
+    get:
+      operationId: getAnnualSummary
+      summary: Compare annual totals and spending by category
+      parameters:
+        - name: years
+          in: query
+          description: Calendar years. Defaults to the current year and the preceding two years.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items:
+              type: integer
+              minimum: 1
+      responses:
+        '200':
+          description: Annual totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualSummaryDto'
+        '400':
+          description: Invalid year selection
+
   /transactions/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -612,6 +639,73 @@ components:
         net:
           type: integer
           format: int64
+
+    AnnualSummaryDto:
+      type: object
+      required: [asOf, firstYear, currency, years]
+      properties:
+        asOf:
+          type: string
+          format: date
+          description: Inclusive cutoff for bookings in the current calendar year.
+        firstYear:
+          type: integer
+          description: Earliest year offered in the selector, including the default years.
+        currency:
+          type: string
+        years:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnualTotals'
+        forecast:
+          $ref: '#/components/schemas/ExpenseForecast'
+
+    AnnualTotals:
+      type: object
+      required: [year, expenses, incomes, savings, categories]
+      properties:
+        year:
+          type: integer
+        expenses:
+          type: integer
+          format: int64
+          description: Expenses excluding savings, in cents.
+        incomes:
+          type: integer
+          format: int64
+        savings:
+          type: integer
+          format: int64
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnualCategoryTotal'
+
+    AnnualCategoryTotal:
+      type: object
+      required: [id, name, amount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        amount:
+          type: integer
+          format: int64
+
+    ExpenseForecast:
+      type: object
+      nullable: true
+      required: [completedMonths, amount]
+      description: Present when the current year is selected and at least three months have ended.
+      properties:
+        completedMonths:
+          type: integer
+        amount:
+          type: integer
+          format: int64
+          description: Estimated full-year expenses excluding savings, in cents.
 
     BackupDto:
       type: object

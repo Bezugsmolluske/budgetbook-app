@@ -1,5 +1,6 @@
 package de.poljansek.budgetbook.core.network
 
+import de.poljansek.budgetbook.core.network.dto.AnnualSummaryDto
 import de.poljansek.budgetbook.core.network.dto.BackupRestoreDto
 import de.poljansek.budgetbook.core.network.dto.BookType
 import de.poljansek.budgetbook.core.network.dto.CategoryDto
@@ -16,6 +17,8 @@ interface BudgetBookApi {
         type: BookType? = null,
         categoryId: String? = null,
     ): TransactionSummaryDto
+
+    suspend fun getAnnualSummary(years: Set<Int> = emptySet()): AnnualSummaryDto
 
     suspend fun getTransactions(
         from: String? = null,

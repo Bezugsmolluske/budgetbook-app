@@ -1,6 +1,7 @@
 package de.poljansek.budgetbook.feature.overview
 
 import de.poljansek.budgetbook.core.network.BudgetBookApi
+import de.poljansek.budgetbook.core.network.dto.AnnualSummaryDto
 import de.poljansek.budgetbook.core.network.dto.BackupRestoreDto
 import de.poljansek.budgetbook.core.network.dto.BookType
 import de.poljansek.budgetbook.core.network.dto.CategoryDto
@@ -106,6 +107,8 @@ class OverviewViewModelTest {
 }
 
 private abstract class FakeSummaryApi : BudgetBookApi {
+    override suspend fun getAnnualSummary(years: Set<Int>): AnnualSummaryDto = error("unused")
+
     override suspend fun getTransactions(
         from: String?,
         to: String?,
