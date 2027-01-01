@@ -21,15 +21,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,89 +70,130 @@ internal fun AnnualStatisticsScreen(viewModel: AnnualStatisticsViewModel = koinV
         error != null -> ErrorState(error, onRetry = viewModel::refresh)
         summary != null && comparison != null -> Column(Modifier.fillMaxSize()) {
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            AnnualStatisticsContent(summary, comparison, viewModel)
+            AnnualStatisticsContent(summary, comparison, state.chartYears, viewModel)
         }
     }
 }
 
+private enum class AnnualMetric(val label: String) {
+    Expenses("Ausgaben"), Incomes("Einnahmen"), Savings("Sparen"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AnnualStatisticsContent(
     summary: AnnualSummaryDto,
     comparison: YearComparison,
+    chartYears: Set<Int>,
     viewModel: AnnualStatisticsViewModel,
 ) {
-    val years = summary.years.map { it.year }
-    val changes = remember(summary, comparison) { summary.categoryChanges(comparison) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val metric = AnnualMetric.entries[selectedTab]
+    val chartTotals = summary.years.filter { it.year in chartYears }
+    val comparisonYears = (summary.currentYear downTo summary.firstYear).toList()
+    val comparisonLoaded = summary.years.any { it.year == comparison.base } &&
+        summary.years.any { it.year == comparison.target }
+    val detailTotals = summary.years.filter { it.year in chartYears || it.year == comparison.base || it.year == comparison.target }
+    val changes = remember(summary, comparison, chartYears) {
+        if (comparisonLoaded) summary.copy(years = detailTotals).categoryChanges(comparison) else emptyList()
+    }
     var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     val category = changes.find { it.id == selectedCategoryId }
     val currentYear = summary.currentYear
     val yearLabel: (Int) -> String = { year -> if (year == currentYear) "$year*" else year.toString() }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                YearSelection(summary, viewModel::addYear, viewModel::removeYear)
-                Text(
-                    "* $currentYear bis ${formatIsoDate(summary.asOf)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(Modifier.fillMaxSize()) {
+        SecondaryTabRow(selectedTabIndex = selectedTab) {
+            AnnualMetric.entries.forEachIndexed { index, tab ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = { Text(tab.label) },
                 )
-                Text("Ausgabenänderungen", style = MaterialTheme.typography.titleLarge)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SimpleDropdown(
-                        label = "Basisjahr",
-                        options = years.asReversed().filterNot { it == comparison.target },
-                        selected = comparison.base,
-                        onSelected = viewModel::selectBase,
-                        modifier = Modifier.weight(1f),
-                        display = yearLabel,
-                    )
-                    SimpleDropdown(
-                        label = "Vergleichsjahr",
-                        options = years.asReversed().filterNot { it == comparison.base },
-                        selected = comparison.target,
-                        onSelected = viewModel::selectTarget,
-                        modifier = Modifier.weight(1f),
-                        display = yearLabel,
-                    )
+            }
+        }
+        key(metric) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        YearSelection(summary, chartYears, viewModel::addYear, viewModel::removeYear)
+                        Text(
+                            "* $currentYear bis ${formatIsoDate(summary.asOf)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val amounts = chartTotals.map {
+                            when (metric) {
+                                AnnualMetric.Expenses -> it.expenses
+                                AnnualMetric.Incomes -> it.incomes
+                                AnnualMetric.Savings -> it.savings
+                            }
+                        }
+                        TrendCard(
+                            title = if (metric == AnnualMetric.Expenses) "Ausgaben ohne Sparen" else metric.label,
+                            summary = summary,
+                            years = chartTotals.map { it.year },
+                            amounts = amounts,
+                            yearLabel = yearLabel,
+                        )
+                    }
                 }
-                val change = changes.sumOf { it.difference }
-                Text(
-                    "Ausgaben ohne Sparen · ${signedMoney(change, summary.currency)} gesamt",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                if (changes.isEmpty()) Text("Keine Ausgaben in den ausgewählten Jahren.")
-            }
-        }
-        items(changes, key = { it.id }) { change ->
-            Column {
-                CategoryChangeRow(change, summary.currency) { selectedCategoryId = change.id }
-                HorizontalDivider()
-            }
-        }
-        item(key = "forecast") { ForecastCard(summary) }
-        item(key = "incomes") {
-            TrendCard("Einnahmen", summary, summary.years.map { it.incomes }, yearLabel)
-        }
-        item(key = "savings") {
-            Column(Modifier.padding(bottom = 16.dp)) {
-                TrendCard("Sparen", summary, summary.years.map { it.savings }, yearLabel)
+                if (metric == AnnualMetric.Expenses) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Ausgabenänderungen", style = MaterialTheme.typography.titleLarge)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SimpleDropdown(
+                                    label = "Basisjahr",
+                                    options = comparisonYears.filterNot { it == comparison.target },
+                                    selected = comparison.base,
+                                    onSelected = viewModel::selectBase,
+                                    modifier = Modifier.weight(1f),
+                                    display = yearLabel,
+                                )
+                                SimpleDropdown(
+                                    label = "Vergleichsjahr",
+                                    options = comparisonYears.filterNot { it == comparison.base },
+                                    selected = comparison.target,
+                                    onSelected = viewModel::selectTarget,
+                                    modifier = Modifier.weight(1f),
+                                    display = yearLabel,
+                                )
+                            }
+                            if (comparisonLoaded) {
+                                val change = changes.sumOf { it.difference }
+                                Text(
+                                    "${signedMoney(change, summary.currency)} gesamt",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                if (changes.isEmpty()) Text("Keine Ausgaben in den ausgewählten Jahren.")
+                            }
+                        }
+                    }
+                    items(changes, key = { it.id }) { change ->
+                        Column {
+                            CategoryChangeRow(change, summary.currency) { selectedCategoryId = change.id }
+                            HorizontalDivider()
+                        }
+                    }
+                    item(key = "forecast") { ForecastCard(summary) }
+                }
             }
         }
     }
 
-    if (category != null) {
+    if (metric == AnnualMetric.Expenses && category != null) {
         AlertDialog(
             onDismissRequest = { selectedCategoryId = null },
             title = { Text(category.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AnnualChart(
-                        years = years,
-                        amounts = summary.years.map { year -> year.categories.find { it.id == category.id }?.amount ?: 0L },
+                        years = detailTotals.map { it.year },
+                        amounts = detailTotals.map { year -> year.categories.find { it.id == category.id }?.amount ?: 0L },
                         currency = summary.currency,
                         currentYear = currentYear,
                         yearLabel = yearLabel,
@@ -163,8 +209,13 @@ private fun AnnualStatisticsContent(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun YearSelection(summary: AnnualSummaryDto, addYear: (Int) -> Unit, removeYear: (Int) -> Unit) {
-    val years = summary.years.map { it.year }
+private fun YearSelection(
+    summary: AnnualSummaryDto,
+    chartYears: Set<Int>,
+    addYear: (Int) -> Unit,
+    removeYear: (Int) -> Unit,
+) {
+    val years = chartYears.sorted()
     val available = (summary.currentYear downTo summary.firstYear).filterNot(years::contains)
     val additional = years.filter { it < summary.currentYear - 2 }
     Text("Diagrammjahre · ${years.joinToString(", ")}", style = MaterialTheme.typography.titleSmall)
@@ -247,11 +298,17 @@ private fun ForecastCard(summary: AnnualSummaryDto) {
 }
 
 @Composable
-private fun TrendCard(title: String, summary: AnnualSummaryDto, amounts: List<Long>, yearLabel: (Int) -> String) {
+private fun TrendCard(
+    title: String,
+    summary: AnnualSummaryDto,
+    years: List<Int>,
+    amounts: List<Long>,
+    yearLabel: (Int) -> String,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            AnnualChart(summary.years.map { it.year }, amounts, summary.currency, summary.currentYear, yearLabel)
+            AnnualChart(years, amounts, summary.currency, summary.currentYear, yearLabel)
         }
     }
 }

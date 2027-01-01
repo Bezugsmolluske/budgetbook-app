@@ -2,6 +2,7 @@ package de.poljansek.budgetbook.core.network
 
 import de.poljansek.budgetbook.core.network.dto.BookType
 import de.poljansek.budgetbook.core.network.dto.TransactionWriteDto
+import de.poljansek.budgetbook.feature.statistics.AnnualStatisticsViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -10,7 +11,14 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,6 +73,49 @@ class KtorBudgetBookApiTest {
         assertEquals(2027, result.currentYear)
         assertEquals(4000L, result.forecast?.amount)
         assertEquals(500L, result.years.single().savings)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun comparingOlderYearsKeepsTheDiagramYearsIndependent() = runTest {
+        val requests = mutableListOf<String?>()
+        val engine = MockEngine { request ->
+            val selected = request.url.parameters["years"]
+            requests += selected
+            val years = (selected ?: "2025,2026,2027").split(",")
+            val totals = years.joinToString(",") { year ->
+                """{"year":$year,"expenses":0,"incomes":0,"savings":0,"categories":[]}"""
+            }
+            respond(
+                content = """{"asOf":"2027-01-01","firstYear":2019,"currency":"EUR","years":[$totals]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val model = AnnualStatisticsViewModel(api(engine))
+            model.refresh()
+            runCurrent()
+            model.state.first { !it.loading }
+            model.selectBase(2019)
+            runCurrent()
+            model.state.first { !it.loading }
+            model.selectTarget(2021)
+            runCurrent()
+            model.state.first { !it.loading }
+
+            assertEquals(listOf(null, "2019,2025,2026,2027", "2019,2021,2025,2026,2027"), requests)
+            assertEquals(2019, model.state.value.comparison?.base)
+            assertEquals(2021, model.state.value.comparison?.target)
+            assertEquals(setOf(2025, 2026, 2027), model.state.value.chartYears)
+
+            model.addYear(2019)
+            model.removeYear(2019)
+            assertEquals(2019, model.state.value.comparison?.base)
+            assertEquals(setOf(2025, 2026, 2027), model.state.value.chartYears)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

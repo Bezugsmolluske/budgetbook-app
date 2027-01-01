@@ -22,8 +22,8 @@ class AnnualStatisticsTest {
 
         val ranked = summary.categoryChanges(YearComparison(2025, 2026))
 
-        assertEquals(listOf("Reisen", "Tanken", "Einkaufen"), ranked.map { it.name })
-        assertEquals(listOf(180000L, -160000L, 90000L), ranked.map { it.difference })
+        assertEquals(listOf("Reisen", "Einkaufen", "Tanken"), ranked.map { it.name })
+        assertEquals(listOf(180000L, 90000L, -160000L), ranked.map { it.difference })
         assertEquals(summary.years[1].expenses - summary.years[0].expenses, ranked.sumOf { it.difference })
     }
 
