@@ -1,22 +1,16 @@
 package de.poljansek.budgetbook.feature.statistics
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,11 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.poljansek.budgetbook.core.money.formatMoney
@@ -72,10 +62,6 @@ internal fun AnnualStatisticsScreen(viewModel: AnnualStatisticsViewModel = koinV
     }
 }
 
-private enum class AnnualMetric(val label: String) {
-    Expenses("Ausgaben"), Incomes("Einnahmen"), Savings("Sparen"),
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AnnualStatisticsContent(
@@ -85,7 +71,8 @@ private fun AnnualStatisticsContent(
     viewModel: AnnualStatisticsViewModel,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val metric = AnnualMetric.entries[selectedTab]
+    val showDiagrams = selectedTab == 0
+    var showForecast by rememberSaveable { mutableStateOf(false) }
     val chartTotals = summary.years.filter { it.year in chartYears }
     val chartLoaded = chartTotals.size == chartYears.count()
     val comparisonYears = (summary.currentYear downTo summary.firstYear).toList()
@@ -104,55 +91,50 @@ private fun AnnualStatisticsContent(
 
     Column(Modifier.fillMaxSize()) {
         SecondaryTabRow(selectedTabIndex = selectedTab) {
-            AnnualMetric.entries.forEachIndexed { index, tab ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    text = { Text(tab.label) },
-                )
-            }
+            Tab(selected = showDiagrams, onClick = { selectedTab = 0 }, text = { Text("Diagramme") })
+            Tab(selected = !showDiagrams, onClick = { selectedTab = 1 }, text = { Text("Ausgabenänderungen") })
         }
-        key(metric) {
+        key(selectedTab) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SimpleDropdown(
-                            label = "Startjahr",
-                            options = comparisonYears,
-                            selected = chartYears.first,
-                            onSelected = viewModel::selectStartYear,
-                            modifier = Modifier.width(180.dp),
-                        )
-                        Text(
-                            "* Laufendes Jahr bis ${formatIsoDate(summary.asOf)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (chartLoaded) {
-                            val amounts = chartTotals.map {
-                                when (metric) {
-                                    AnnualMetric.Expenses -> it.expenses
-                                    AnnualMetric.Incomes -> it.incomes
-                                    AnnualMetric.Savings -> it.savings
-                                }
-                            }
-                            TrendCard(
-                                title = if (metric == AnnualMetric.Expenses) "Ausgaben ohne Sparen" else metric.label,
-                                summary = summary,
-                                years = chartTotals.map { it.year },
-                                amounts = amounts,
-                                yearLabel = yearLabel,
+                if (showDiagrams) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SimpleDropdown(
+                                label = "Startjahr",
+                                options = comparisonYears,
+                                selected = chartYears.first,
+                                onSelected = viewModel::selectStartYear,
+                                modifier = Modifier.width(180.dp),
+                            )
+                            Text(
+                                "* Laufendes Jahr bis ${formatIsoDate(summary.asOf)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                }
-                if (metric == AnnualMetric.Expenses) {
+                    if (chartLoaded) {
+                        val years = chartTotals.map { it.year }
+                        item(key = "expenses") {
+                            TrendCard("Ausgaben ohne Sparen", summary, years, chartTotals.map { it.expenses }, yearLabel)
+                        }
+                        item(key = "forecast") {
+                            ForecastCard(summary, showForecast, onToggle = { showForecast = !showForecast })
+                        }
+                        item(key = "incomes") {
+                            TrendCard("Einnahmen", summary, years, chartTotals.map { it.incomes }, yearLabel)
+                        }
+                        item(key = "savings") {
+                            TrendCard("Sparen", summary, years, chartTotals.map { it.savings }, yearLabel)
+                        }
+                    }
+                } else {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Ausgabenänderungen", style = MaterialTheme.typography.titleLarge)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SimpleDropdown(
                                     label = "Basisjahr",
@@ -187,13 +169,12 @@ private fun AnnualStatisticsContent(
                             HorizontalDivider()
                         }
                     }
-                    item(key = "forecast") { ForecastCard(summary) }
                 }
             }
         }
     }
 
-    if (metric == AnnualMetric.Expenses && chartLoaded && category != null) {
+    if (!showDiagrams && chartLoaded && category != null) {
         AlertDialog(
             onDismissRequest = { selectedCategoryId = null },
             title = { Text(category.name) },
@@ -242,8 +223,7 @@ private fun CategoryChangeRow(change: CategoryChange, currency: String, onClick:
 }
 
 @Composable
-private fun ForecastCard(summary: AnnualSummaryDto) {
-    var showForecast by rememberSaveable { mutableStateOf(false) }
+private fun ForecastCard(summary: AnnualSummaryDto, showForecast: Boolean, onToggle: () -> Unit) {
     val current = summary.years.find { it.year == summary.currentYear } ?: return
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -253,7 +233,7 @@ private fun ForecastCard(summary: AnnualSummaryDto) {
             if (forecast != null) {
                 FilterChip(
                     selected = showForecast,
-                    onClick = { showForecast = !showForecast },
+                    onClick = onToggle,
                     label = { Text("Hochrechnung anzeigen") },
                 )
                 if (showForecast) {
@@ -282,84 +262,6 @@ private fun TrendCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             AnnualChart(years, amounts, summary.currency, summary.currentYear, yearLabel)
-        }
-    }
-}
-
-@Composable
-private fun AnnualChart(
-    years: List<Int>,
-    amounts: List<Long>,
-    currency: String,
-    currentYear: Int,
-    yearLabel: (Int) -> String,
-    bars: Boolean = false,
-) {
-    if (years.isEmpty()) return
-    val color = MaterialTheme.colorScheme.primary
-    val partialColor = MaterialTheme.colorScheme.tertiary
-    val axisColor = MaterialTheme.colorScheme.outlineVariant
-    val min = minOf(0L, amounts.minOrNull() ?: 0L).toDouble()
-    val max = maxOf(1L, amounts.maxOrNull() ?: 0L).toDouble()
-
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val viewportWidth = maxWidth
-        val chartWidth = maxOf(viewportWidth, 74.dp * years.size)
-        val scrollState = rememberScrollState()
-        Column {
-            Column(Modifier.horizontalScroll(scrollState).width(chartWidth)) {
-                Canvas(Modifier.fillMaxWidth().height(104.dp)) {
-                    val slot = size.width / years.size
-                    fun x(index: Int) = (index + 0.5f) * slot
-                    fun y(amount: Long) = (size.height - 4.dp.toPx()) -
-                        ((amount - min) / (max - min)).toFloat() * (size.height - 8.dp.toPx())
-                    val zero = y(0L)
-                    drawLine(axisColor, Offset(0f, zero), Offset(size.width, zero), strokeWidth = 1.dp.toPx())
-                    amounts.forEachIndexed { index, amount ->
-                        val partial = years[index] == currentYear
-                        val pointColor = if (partial) partialColor else color
-                        val position = Offset(x(index), y(amount))
-                        if (bars) {
-                            val width = minOf(slot * 0.62f, 64.dp.toPx())
-                            drawRect(
-                                color = pointColor,
-                                topLeft = Offset(position.x - width / 2f, minOf(zero, position.y)),
-                                size = Size(width, kotlin.math.abs(zero - position.y)),
-                            )
-                        } else {
-                            if (index > 0) {
-                                drawLine(
-                                    color = pointColor,
-                                    start = Offset(x(index - 1), y(amounts[index - 1])),
-                                    end = position,
-                                    strokeWidth = 2.dp.toPx(),
-                                    pathEffect = if (partial) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null,
-                                )
-                            }
-                            drawCircle(pointColor, radius = 3.dp.toPx(), center = position)
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    years.forEachIndexed { index, year ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(yearLabel(year), style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                formatMoney(amounts[index], currency),
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-            }
-            if (chartWidth > viewportWidth) {
-                HorizontalScrollbar(
-                    adapter = rememberScrollbarAdapter(scrollState),
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
-            }
         }
     }
 }
