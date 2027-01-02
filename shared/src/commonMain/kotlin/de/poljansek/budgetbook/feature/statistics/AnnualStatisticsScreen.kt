@@ -119,11 +119,11 @@ private fun AnnualStatisticsContent(
                     }
                     if (chartLoaded) {
                         val years = chartTotals.map { it.year }
-                        item(key = "expenses") {
-                            TrendCard("Ausgaben ohne Sparen", summary, years, chartTotals.map { it.expenses }, yearLabel)
-                        }
                         item(key = "forecast") {
                             ForecastCard(summary, showForecast, onToggle = { showForecast = !showForecast })
+                        }
+                        item(key = "expenses") {
+                            TrendCard("Ausgaben ohne Sparen", summary, years, chartTotals.map { it.expenses }, yearLabel)
                         }
                         item(key = "incomes") {
                             TrendCard("Einnahmen", summary, years, chartTotals.map { it.incomes }, yearLabel)
